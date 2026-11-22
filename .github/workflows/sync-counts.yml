@@ -1,0 +1,40 @@
+# Keeps the static essay/paper/book counters in index.html in step with the
+# blog's feeds, so crawlers and no-JS readers see the same numbers as everyone
+# else. The page also corrects them at runtime; this fixes the HTML itself.
+name: Sync counts from blog
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"     # every 6 hours
+  workflow_dispatch:            # run by hand: Actions tab or `gh workflow run`
+  repository_dispatch:
+    types: [blog-published]     # the blog repo can ping this after a publish
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-counts
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Update fallback counts
+        run: node scripts/sync-counts.js
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet; then
+            echo "Counts already in sync."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html sitemap.xml
+          git commit -m "Sync fallback counts from blog feeds"
+          git push
